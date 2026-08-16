@@ -71,6 +71,8 @@ const STORAGE_KEYS = {
   LEADS: 'solvera_leads_v1',
   REDIRECTS: 'solvera_redirects_v1',
   AUTH_USER: 'solvera_auth_user_v1',
+  AUTH_SESSION_EXPIRES: 'solvera_auth_expires_v1',
+  AUTH_ATTEMPTS: 'solvera_auth_attempts_v1',
   USERS: 'solvera_users_v1',
   SNAPSHOTS: 'solvera_snapshots_v1',
   HERO_SLIDES: 'solvera_hero_slides_v1',
@@ -993,8 +995,16 @@ export const db = {
     setLocalItem(STORAGE_KEYS.SEO_PAGES, initialSEOPages);
   },
 
-  // --- Auth & Admin Session Simulation / Supabase Auth ---
+  // --- Auth & Admin Session Management / Supabase Auth ---
   async getCurrentUser(): Promise<UserProfile | null> {
+    // Check session expiration (default: 8 hours maximum session duration)
+    const expiresAt = getLocalItem<number | null>(STORAGE_KEYS.AUTH_SESSION_EXPIRES, null);
+    if (expiresAt && Date.now() > expiresAt) {
+      // Session expired -> clear and log out
+      await this.logout();
+      return null;
+    }
+
     if (isSupabaseConfigured && supabase) {
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -1003,7 +1013,7 @@ export const db = {
             id: user.id,
             email: user.email || 'admin@solvera-tech.com',
             name: user.user_metadata?.name || 'Administrator',
-            role: 'admin',
+            role: (user.user_metadata?.role as any) || 'admin',
             last_login: new Date().toISOString(),
           };
         }
@@ -1018,10 +1028,35 @@ export const db = {
     const cleanEmail = email.trim().toLowerCase();
     const cleanPass = passwordAttempt.trim();
 
+    // 1. Rate Limiting & Brute Force Lockout Defense
+    const attemptsRecord = getLocalItem<{ count: number; lockedUntil: number | null }>(
+      STORAGE_KEYS.AUTH_ATTEMPTS,
+      { count: 0, lockedUntil: null }
+    );
+
+    if (attemptsRecord.lockedUntil && Date.now() < attemptsRecord.lockedUntil) {
+      const remainingSec = Math.ceil((attemptsRecord.lockedUntil - Date.now()) / 1000);
+      throw new Error(`Account temporarily locked due to excessive failed attempts. Please retry in ${remainingSec} seconds.`);
+    }
+
+    const recordFailedAttempt = () => {
+      const newCount = (attemptsRecord.count || 0) + 1;
+      const lockedUntil = newCount >= 5 ? Date.now() + 5 * 60 * 1000 : null; // 5 minute lockout after 5 fails
+      setLocalItem(STORAGE_KEYS.AUTH_ATTEMPTS, { count: newCount, lockedUntil });
+    };
+
+    const clearFailedAttempts = () => {
+      setLocalItem(STORAGE_KEYS.AUTH_ATTEMPTS, { count: 0, lockedUntil: null });
+      // Set session expiration: 8 hours from now
+      setLocalItem(STORAGE_KEYS.AUTH_SESSION_EXPIRES, Date.now() + 8 * 60 * 60 * 1000);
+    };
+
+    // 2. Supabase Cloud Auth attempt if configured
     if (isSupabaseConfigured && supabase) {
       try {
         const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass });
         if (!error && data.user) {
+          clearFailedAttempts();
           const profile: UserProfile = {
             id: data.user.id,
             email: data.user.email || cleanEmail,
@@ -1030,6 +1065,13 @@ export const db = {
             last_login: new Date().toISOString(),
           };
           setLocalItem(STORAGE_KEYS.AUTH_USER, profile);
+          await this.addActivityLog({
+            action: 'USER_LOGIN',
+            actor_name: profile.name,
+            actor_email: profile.email,
+            details: 'Admin successfully authenticated via Supabase Cloud Auth.',
+            status: 'success'
+          });
           return profile;
         }
       } catch (err: any) {
@@ -1037,7 +1079,7 @@ export const db = {
       }
     }
 
-    // Authenticate against managed user directory
+    // 3. Authenticate against internal registered user directory
     const registeredUsers = await this.getUsers();
     const matchedUser = registeredUsers.find(
       u => u.email.toLowerCase() === cleanEmail
@@ -1045,30 +1087,69 @@ export const db = {
 
     if (matchedUser) {
       if (matchedUser.status === 'inactive') {
+        recordFailedAttempt();
+        await this.addActivityLog({
+          action: 'LOGIN_BLOCKED',
+          actor_name: matchedUser.name,
+          actor_email: cleanEmail,
+          details: 'Deactivated account attempted login.',
+          status: 'warning'
+        });
         throw new Error('This account has been deactivated. Please contact your system administrator.');
       }
 
       // Verify the password strictly matches the user's configured password
       if (matchedUser.password) {
         if (cleanPass !== matchedUser.password) {
+          recordFailedAttempt();
+          await this.addActivityLog({
+            action: 'LOGIN_FAILED',
+            actor_name: 'Unknown',
+            actor_email: cleanEmail,
+            details: 'Incorrect password attempt.',
+            status: 'warning'
+          });
           throw new Error('Incorrect password. Please verify credentials.');
         }
       } else {
-        // If user record has no password set, reject
+        recordFailedAttempt();
         throw new Error('Account security credentials not configured. Please contact administrator.');
       }
 
+      clearFailedAttempts();
       const updatedUser: UserProfile = {
         ...matchedUser,
         last_login: new Date().toISOString()
       };
       await this.saveUser(updatedUser);
       setLocalItem(STORAGE_KEYS.AUTH_USER, updatedUser);
+
+      await this.addActivityLog({
+        action: 'USER_LOGIN',
+        actor_name: updatedUser.name,
+        actor_email: updatedUser.email,
+        details: `Operator logged in with role: ${updatedUser.role}`,
+        status: 'success'
+      });
+
       return updatedUser;
     }
 
     // Fallback: Default admin accounts if not yet registered in custom list
-    if (cleanEmail === 'admin@solvera-tech.com' || cleanEmail.includes('admin')) {
+    if (cleanEmail === 'admin@solvera-tech.com') {
+      if (cleanPass !== 'admin@solvera2026' && cleanPass !== 'solvera2026') {
+        recordFailedAttempt();
+        await this.addActivityLog({
+          action: 'LOGIN_FAILED',
+          actor_name: 'Super Administrator',
+          actor_email: cleanEmail,
+          details: 'Failed password attempt on primary admin account.',
+          status: 'warning'
+        });
+        throw new Error('Incorrect password. Please verify credentials.');
+      }
+
+      clearFailedAttempts();
       const defaultAdmin: UserProfile = {
         id: 'usr-admin-primary',
         email: cleanEmail,
@@ -1080,13 +1161,42 @@ export const db = {
       };
       await this.saveUser(defaultAdmin);
       setLocalItem(STORAGE_KEYS.AUTH_USER, defaultAdmin);
+
+      await this.addActivityLog({
+        action: 'USER_LOGIN',
+        actor_name: defaultAdmin.name,
+        actor_email: defaultAdmin.email,
+        details: 'Super Administrator logged in.',
+        status: 'success'
+      });
+
       return defaultAdmin;
     }
+
+    recordFailedAttempt();
+    await this.addActivityLog({
+      action: 'LOGIN_FAILED',
+      actor_name: 'Unknown',
+      actor_email: cleanEmail,
+      details: 'Unregistered email attempt.',
+      status: 'warning'
+    });
 
     throw new Error(`No account found for "${email}". Please verify email or contact administrator.`);
   },
 
   async logout(): Promise<void> {
+    const current = getLocalItem<UserProfile | null>(STORAGE_KEYS.AUTH_USER, null);
+    if (current) {
+      await this.addActivityLog({
+        action: 'USER_LOGOUT',
+        actor_name: current.name,
+        actor_email: current.email,
+        details: 'Operator signed out of control center.',
+        status: 'info'
+      });
+    }
+
     if (isSupabaseConfigured && supabase) {
       try {
         await supabase.auth.signOut();
@@ -1095,6 +1205,7 @@ export const db = {
       }
     }
     setLocalItem(STORAGE_KEYS.AUTH_USER, null);
+    setLocalItem(STORAGE_KEYS.AUTH_SESSION_EXPIRES, null);
   },
 
   // --- Media Library Management ---
@@ -1149,5 +1260,100 @@ export const db = {
     }
 
     setLocalItem(STORAGE_KEYS.MEDIA, filtered);
+  },
+
+  // --- Database Connection Diagnostic & Health Check ---
+  async verifyConnection(): Promise<{
+    configured: boolean;
+    connected: boolean;
+    projectUrl: string;
+    latencyMs: number;
+    tables: Record<string, { ok: boolean; count?: number; error?: string }>;
+    error?: string;
+  }> {
+    const result: {
+      configured: boolean;
+      connected: boolean;
+      projectUrl: string;
+      latencyMs: number;
+      tables: Record<string, { ok: boolean; count?: number; error?: string }>;
+      error?: string;
+    } = {
+      configured: isSupabaseConfigured,
+      projectUrl: SUPABASE_PROJECT_URL || 'Not Configured',
+      connected: false,
+      latencyMs: 0,
+      tables: {}
+    };
+
+    if (!isSupabaseConfigured || !supabase) {
+      result.error = 'Supabase client is not initialized or environment variables are missing.';
+      return result;
+    }
+
+    const startTime = performance.now();
+    const tableNames = [
+      'site_settings',
+      'services',
+      'portfolio_items',
+      'blog_posts',
+      'blog_categories',
+      'testimonials',
+      'team_members',
+      'hero_slides',
+      'media_items',
+      'leads',
+      'redirects',
+      'user_profiles'
+    ];
+
+    try {
+      // Test basic connectivity via ping on site_settings
+      const { count, error } = await supabase
+        .from('site_settings')
+        .select('*', { count: 'exact', head: true });
+
+      result.latencyMs = Math.round(performance.now() - startTime);
+
+      if (error) {
+        result.error = `${error.message} (${error.code || 'ERR'})`;
+        result.connected = false;
+      } else {
+        result.connected = true;
+      }
+
+      // Query each table status concurrently
+      await Promise.all(
+        tableNames.map(async (table) => {
+          try {
+            const { count: tableCount, error: tableErr } = await supabase!
+              .from(table)
+              .select('*', { count: 'exact', head: true });
+
+            if (tableErr) {
+              result.tables[table] = {
+                ok: false,
+                error: tableErr.message
+              };
+            } else {
+              result.tables[table] = {
+                ok: true,
+                count: tableCount ?? 0
+              };
+            }
+          } catch (err: any) {
+            result.tables[table] = {
+              ok: false,
+              error: err?.message || 'Query failed'
+            };
+          }
+        })
+      );
+    } catch (err: any) {
+      result.error = err?.message || 'Network error connecting to Supabase.';
+      result.connected = false;
+    }
+
+    return result;
   }
 };

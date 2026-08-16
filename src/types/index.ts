@@ -54,6 +54,7 @@ export interface Service {
   pricing_starting?: string;
   sla?: string;
   seo?: SEOFields;
+  updated_at?: string;
 }
 
 export interface PortfolioItem {

@@ -22,7 +22,10 @@ import {
   Zap,
   FileCode2,
   History,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Eye,
+  EyeOff,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   SiteSettings, 
@@ -51,6 +54,7 @@ import { AdminSitemap } from './AdminSitemap';
 import { AdminActivityLogs } from './AdminActivityLogs';
 import { AdminMediaManager } from './AdminMediaManager';
 import { SEOHead } from '../../components/common/SEOHead';
+import { ErrorBoundary } from '../../components/common/ErrorBoundary';
 
 interface AdminLayoutProps {
   settings: SiteSettings;
@@ -82,13 +86,32 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   // Login form state (clean & secure - no sample presets)
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'offline'>('checking');
 
   useEffect(() => {
+    let isMounted = true;
     db.getCurrentUser().then((user) => {
-      setCurrentUser(user);
+      if (isMounted) setCurrentUser(user);
     });
+
+    if (isSupabaseConfigured) {
+      db.verifyConnection().then((res) => {
+        if (isMounted) {
+          setDbStatus(res.connected ? 'connected' : 'offline');
+        }
+      }).catch(() => {
+        if (isMounted) setDbStatus('offline');
+      });
+    } else {
+      setDbStatus('offline');
+    }
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -110,22 +133,24 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     setCurrentUser(null);
   };
 
+  const isSuperAdmin = currentUser?.role === 'admin';
+
   const navItems = [
-    { id: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, count: null },
-    { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" />, count: null },
-    { id: 'hero_slider', label: 'Hero Slider', icon: <Sliders className="w-4 h-4" />, count: null },
-    { id: 'seo_metadata', label: 'SEO Metadata', icon: <Globe2 className="w-4 h-4" />, count: null },
-    { id: 'performance', label: 'Performance', icon: <Zap className="w-4 h-4" />, count: null },
-    { id: 'sitemap', label: 'XML Sitemap', icon: <FileCode2 className="w-4 h-4" />, count: null },
-    { id: 'activity_logs', label: 'Activity Logs', icon: <History className="w-4 h-4" />, count: null },
-    { id: 'leads', label: 'Inquiries (CRM)', icon: <Users className="w-4 h-4" />, count: leads.filter(l => l.status === 'new').length },
-    { id: 'posts', label: 'Articles', icon: <FileText className="w-4 h-4" />, count: posts.length },
-    { id: 'services', label: 'Services', icon: <Code2 className="w-4 h-4" />, count: services.length },
-    { id: 'portfolio', label: 'Case Studies', icon: <Layers className="w-4 h-4" />, count: portfolio.length },
-    { id: 'users', label: 'Users & Access', icon: <UserCheck className="w-4 h-4" />, count: null },
-    { id: 'backup', label: 'Database & Backups', icon: <Database className="w-4 h-4" />, count: null },
-    { id: 'redirects', label: 'Redirects', icon: <TrendingUp className="w-4 h-4" />, count: redirects.length },
-    { id: 'settings', label: 'Site Settings', icon: <Sliders className="w-4 h-4" />, count: null },
+    { id: 'dashboard', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, count: null, minRole: 'viewer' },
+    { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" />, count: null, minRole: 'editor' },
+    { id: 'hero_slider', label: 'Hero Slider', icon: <Sliders className="w-4 h-4" />, count: null, minRole: 'editor' },
+    { id: 'seo_metadata', label: 'SEO Metadata', icon: <Globe2 className="w-4 h-4" />, count: null, minRole: 'editor' },
+    { id: 'performance', label: 'Performance', icon: <Zap className="w-4 h-4" />, count: null, minRole: 'viewer' },
+    { id: 'sitemap', label: 'XML Sitemap', icon: <FileCode2 className="w-4 h-4" />, count: null, minRole: 'editor' },
+    { id: 'activity_logs', label: 'Activity Logs', icon: <History className="w-4 h-4" />, count: null, minRole: 'admin' },
+    { id: 'leads', label: 'Inquiries (CRM)', icon: <Users className="w-4 h-4" />, count: leads.filter(l => l.status === 'new').length, minRole: 'viewer' },
+    { id: 'posts', label: 'Articles', icon: <FileText className="w-4 h-4" />, count: posts.length, minRole: 'editor' },
+    { id: 'services', label: 'Services', icon: <Code2 className="w-4 h-4" />, count: services.length, minRole: 'editor' },
+    { id: 'portfolio', label: 'Case Studies', icon: <Layers className="w-4 h-4" />, count: portfolio.length, minRole: 'editor' },
+    { id: 'users', label: 'Users & Access', icon: <UserCheck className="w-4 h-4" />, count: null, minRole: 'admin' },
+    { id: 'backup', label: 'Database & Backups', icon: <Database className="w-4 h-4" />, count: null, minRole: 'admin' },
+    { id: 'redirects', label: 'Redirects', icon: <TrendingUp className="w-4 h-4" />, count: redirects.length, minRole: 'editor' },
+    { id: 'settings', label: 'Site Settings', icon: <Sliders className="w-4 h-4" />, count: null, minRole: 'admin' },
   ];
 
   // If not logged in, render the Secure Admin Login view
@@ -172,31 +197,52 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <label className="block text-xs font-mono font-semibold text-slate-700">
                 Password / Access Key
               </label>
-              <input
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full px-3.5 py-2.5 text-xs font-mono border border-slate-300 rounded-xl focus:outline-none focus:border-red-600"
-                required
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••••••"
+                  className="w-full pl-3.5 pr-10 py-2.5 text-xs font-mono border border-slate-300 rounded-xl focus:outline-none focus:border-red-600"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {loginError && (
-              <div className="text-xs text-red-600 font-mono p-2.5 rounded-lg bg-red-50 border border-red-200">
-                {loginError}
+              <div className="text-xs text-red-600 font-mono p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2 animate-in fade-in">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                <span className="leading-relaxed">{loginError}</span>
               </div>
             )}
 
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-mono font-bold shadow-md transition-colors flex items-center justify-center gap-2"
+              className="w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-98 disabled:opacity-50 text-white text-xs font-mono font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{isLoggingIn ? 'Authenticating Credentials...' : 'Sign In to Control Center'}</span>
+              <span>{isLoggingIn ? 'Verifying Security Token...' : 'Sign In to Control Center'}</span>
             </button>
           </form>
+
+          <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5 text-[11px] font-mono text-slate-500">
+            <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Enterprise Zero-Trust Protection</span>
+            </div>
+            <p className="text-[10px] text-slate-400 leading-tight">
+              Rate limiting active. 5 consecutive invalid attempts trigger a 5-minute cooldown. Sessions expire after 8 hours.
+            </p>
+          </div>
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-mono text-slate-400">
             <span>Domain: solvera-tech.com</span>
@@ -247,6 +293,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">
+            {/* Supabase Connection Status Badge */}
+            <div 
+              onClick={() => isSuperAdmin && setActiveTab('backup')}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-mono transition-all ${
+                isSuperAdmin ? 'cursor-pointer' : ''
+              } ${
+                dbStatus === 'connected'
+                  ? 'bg-emerald-950/60 border-emerald-800/80 text-emerald-400'
+                  : dbStatus === 'checking'
+                  ? 'bg-slate-900 border-slate-800 text-slate-400'
+                  : 'bg-amber-950/60 border-amber-800/80 text-amber-300'
+              }`}
+              title={dbStatus === 'connected' ? 'Connected to Supabase PostgreSQL' : 'Operating in Local Fallback Cache Mode'}
+            >
+              <span className={`w-2 h-2 rounded-full ${
+                dbStatus === 'connected' ? 'bg-emerald-400 animate-pulse' : dbStatus === 'checking' ? 'bg-amber-400' : 'bg-amber-500'
+              }`} />
+              <span>{dbStatus === 'connected' ? 'PostgreSQL Live' : dbStatus === 'checking' ? 'Testing DB...' : 'Local Cache'}</span>
+            </div>
+
             <button
               onClick={() => onNavigatePublic('/')}
               className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-mono text-slate-300 border border-slate-800 flex items-center gap-1.5 transition-colors"
@@ -257,7 +323,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </button>
 
             <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <ShieldCheck className="w-3 h-3 text-red-500" />
               <span>{currentUser.name} ({currentUser.role})</span>
             </div>
 
@@ -279,7 +345,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="px-3 py-2 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
             Control Navigation
           </div>
-          {navItems.map((item) => (
+          {navItems
+            .filter((item) => {
+              if (item.minRole === 'admin') return currentUser?.role === 'admin';
+              if (item.minRole === 'editor') return currentUser?.role === 'admin' || currentUser?.role === 'editor';
+              return true; // 'viewer' can see general overview, leads, performance
+            })
+            .map((item) => (
             <button
               key={item.id}
               onClick={() => {
@@ -312,9 +384,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
         {/* Dynamic Tab Body */}
         <main className="lg:col-span-9 w-full">
-          {activeTab === 'dashboard' && (
-            <AdminDashboard
-              leads={leads}
+          <ErrorBoundary key={activeTab}>
+            {activeTab === 'dashboard' && (
+              <AdminDashboard
+                leads={leads}
               posts={posts}
               services={services}
               portfolio={portfolio}
@@ -351,7 +424,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           )}
 
           {activeTab === 'activity_logs' && (
-            <AdminActivityLogs />
+            isSuperAdmin ? (
+              <AdminActivityLogs />
+            ) : (
+              <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">
+                <Shield className="w-8 h-8 text-red-600 mx-auto" />
+                <h3 className="font-bold text-slate-900 font-heading">Access Restricted</h3>
+                <p className="text-xs text-slate-500 font-mono">You need Super Administrator clearance to view audit logs.</p>
+              </div>
+            )
           )}
 
           {activeTab === 'leads' && (
@@ -387,17 +468,33 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           )}
 
           {activeTab === 'users' && (
-            <AdminUsers
-              currentUser={currentUser}
-            />
+            isSuperAdmin ? (
+              <AdminUsers
+                currentUser={currentUser}
+              />
+            ) : (
+              <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">
+                <Shield className="w-8 h-8 text-red-600 mx-auto" />
+                <h3 className="font-bold text-slate-900 font-heading">Access Restricted</h3>
+                <p className="text-xs text-slate-500 font-mono">You need Super Administrator clearance to manage CMS users.</p>
+              </div>
+            )
           )}
 
           {activeTab === 'backup' && (
-            <AdminBackup
-              settings={settings}
-              currentUser={currentUser}
-              onRefreshData={onRefreshData}
-            />
+            isSuperAdmin ? (
+              <AdminBackup
+                settings={settings}
+                currentUser={currentUser}
+                onRefreshData={onRefreshData}
+              />
+            ) : (
+              <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">
+                <Shield className="w-8 h-8 text-red-600 mx-auto" />
+                <h3 className="font-bold text-slate-900 font-heading">Access Restricted</h3>
+                <p className="text-xs text-slate-500 font-mono">Database backup and restore is restricted to Super Administrators.</p>
+              </div>
+            )
           )}
 
           {activeTab === 'redirects' && (
@@ -409,11 +506,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           )}
 
           {activeTab === 'settings' && (
-            <AdminSettings
-              settings={settings}
-              onRefresh={onRefreshData}
-            />
+            isSuperAdmin ? (
+              <AdminSettings
+                settings={settings}
+                onRefresh={onRefreshData}
+              />
+            ) : (
+              <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">
+                <Shield className="w-8 h-8 text-red-600 mx-auto" />
+                <h3 className="font-bold text-slate-900 font-heading">Access Restricted</h3>
+                <p className="text-xs text-slate-500 font-mono">Site Settings modification is restricted to Super Administrators.</p>
+              </div>
+            )
           )}
+          </ErrorBoundary>
         </main>
       </div>
     </div>

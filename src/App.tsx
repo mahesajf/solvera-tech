@@ -19,6 +19,8 @@ import { Footer } from './components/layout/Footer';
 import { FloatingEmailButton } from './components/common/FloatingEmailButton';
 import { QuickAuditModal } from './components/common/QuickAuditModal';
 
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+
 // Public Views
 import { HomeView } from './views/HomeView';
 import { ServicesIndexView } from './views/ServicesIndexView';
@@ -384,7 +386,9 @@ export default function App() {
 
       {/* Main View Container */}
       <main className="flex-1">
-        {renderView()}
+        <ErrorBoundary>
+          {renderView()}
+        </ErrorBoundary>
       </main>
 
       {/* Quick Architecture Audit Modal (High-converting CTA) */}

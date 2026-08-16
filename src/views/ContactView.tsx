@@ -458,7 +458,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
                 <Building className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-slate-400">Primary Office:</div>
-                  <div className="text-white">{settings.contact_address}</div>
+                  <div className="text-white">{settings.address}</div>
                 </div>
               </div>
             </div>

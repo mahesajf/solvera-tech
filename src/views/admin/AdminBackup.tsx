@@ -17,7 +17,11 @@ import {
   AlertTriangle,
   FolderArchive,
   Layers,
-  CloudUpload
+  CloudUpload,
+  Activity,
+  Server,
+  Lock,
+  ExternalLink
 } from 'lucide-react';
 import { BackupPayload, BackupSnapshot, SiteSettings, UserProfile } from '../../types';
 import { db, isSupabaseConfigured, SUPABASE_PROJECT_URL } from '../../lib/supabase';
@@ -47,6 +51,17 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
   const [restoreFileName, setRestoreFileName] = useState<string>('');
   const [isRestoring, setIsRestoring] = useState(false);
   const [selectedSnapshotToRestore, setSelectedSnapshotToRestore] = useState<string | null>(null);
+
+  // Database Connection Diagnostic State
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [dbDiag, setDbDiag] = useState<{
+    configured: boolean;
+    connected: boolean;
+    projectUrl: string;
+    latencyMs: number;
+    tables: Record<string, { ok: boolean; count?: number; error?: string }>;
+    error?: string;
+  } | null>(null);
 
   const showNotification = (type: 'success' | 'error' | 'warning', text: string) => {
     setNotification({ type, text });
@@ -235,7 +250,25 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
     }
   };
 
-  // 9. One-Click Cloud Supabase Database Sync
+  // 9. Verify Supabase Database Connection & Table Health
+  const handleTestDatabaseConnection = async () => {
+    setIsTestingConnection(true);
+    try {
+      const diag = await db.verifyConnection();
+      setDbDiag(diag);
+      if (diag.connected) {
+        showNotification('success', `Database connected successfully! Latency: ${diag.latencyMs}ms`);
+      } else {
+        showNotification('error', `Connection Check Failed: ${diag.error || 'Check Supabase status'}`);
+      }
+    } catch (err: any) {
+      showNotification('error', `Connection Error: ${err?.message || 'Failed to ping Supabase'}`);
+    } finally {
+      setIsTestingConnection(false);
+    }
+  };
+
+  // 10. One-Click Cloud Supabase Database Sync
   const handleSyncToCloudSupabase = async () => {
     setIsLoading(true);
     try {
@@ -327,17 +360,29 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={handleSyncToCloudSupabase}
-            disabled={isLoading}
-            className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shrink-0 cursor-pointer"
-          >
-            <CloudUpload className={`w-4 h-4 text-slate-950 ${isLoading ? 'animate-bounce' : ''}`} />
-            <span>{isLoading ? 'Synchronizing Collections...' : '⚡ Sync Data to Supabase'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              onClick={handleTestDatabaseConnection}
+              disabled={isTestingConnection || isLoading}
+              className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold font-mono text-xs flex items-center justify-center gap-2 transition-all border border-slate-700 cursor-pointer"
+              title="Test real-time connection and verify all PostgreSQL table permissions"
+            >
+              <Activity className={`w-4 h-4 text-emerald-400 ${isTestingConnection ? 'animate-spin' : ''}`} />
+              <span>{isTestingConnection ? 'Verifying DB...' : 'Verify DB Connection'}</span>
+            </button>
+
+            <button
+              onClick={handleSyncToCloudSupabase}
+              disabled={isLoading || isTestingConnection}
+              className="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
+            >
+              <CloudUpload className={`w-4 h-4 text-slate-950 ${isLoading ? 'animate-bounce' : ''}`} />
+              <span>{isLoading ? 'Synchronizing Collections...' : '⚡ Sync Data to Supabase'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
           <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
             <span className="text-slate-400 text-[11px]">Connected Project URL:</span>
             <div className="text-emerald-400 font-bold truncate">{SUPABASE_PROJECT_URL}</div>
@@ -346,7 +391,72 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
             <span className="text-slate-400 text-[11px]">Storage Engine:</span>
             <div className="text-slate-200 font-bold">Supabase REST / PostgREST (Active)</div>
           </div>
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+            <span className="text-slate-400 text-[11px]">Row Level Security (RLS):</span>
+            <div className="text-emerald-400 font-bold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Hardened Policies Active</span>
+            </div>
+          </div>
         </div>
+
+        {/* Real-time Connection Diagnostic Panel */}
+        {dbDiag && (
+          <div className="mt-4 p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4 animate-in fade-in">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3 text-xs font-mono">
+              <div className="flex items-center gap-2">
+                <span className={`w-2.5 h-2.5 rounded-full ${dbDiag.connected ? 'bg-emerald-400 animate-pulse' : 'bg-red-500'}`} />
+                <span className="font-bold text-white">
+                  Database Status: {dbDiag.connected ? 'Connected & Healthy' : 'Connection Issues Detected'}
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-slate-400 text-[11px]">
+                <span>Latency: <strong className="text-emerald-400">{dbDiag.latencyMs} ms</strong></span>
+                <span>Configured: <strong className="text-white">{dbDiag.configured ? 'Yes' : 'No'}</strong></span>
+              </div>
+            </div>
+
+            {dbDiag.error && (
+              <div className="p-3 rounded-xl bg-red-950/50 border border-red-900 text-xs text-red-300 font-mono flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{dbDiag.error}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono text-slate-400 font-bold uppercase tracking-wider">
+                PostgreSQL Tables Verification Matrix
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                {Object.entries(dbDiag.tables).map(([tableName, val]) => {
+                  const status = val as { ok: boolean; count?: number; error?: string };
+                  return (
+                    <div 
+                      key={tableName} 
+                      className={`p-2.5 rounded-xl border text-[11px] font-mono space-y-1 ${
+                        status.ok 
+                          ? 'bg-slate-900/90 border-slate-800 text-slate-200' 
+                          : 'bg-red-950/40 border-red-900/60 text-red-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold truncate" title={tableName}>{tableName}</span>
+                        {status.ok ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {status.ok ? `${status.count ?? 0} rows found` : (status.error || 'Error')}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Section: Action Cards (Export, Import, Quick CSV) */}

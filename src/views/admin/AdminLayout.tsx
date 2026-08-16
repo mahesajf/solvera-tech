@@ -123,7 +123,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'services', label: 'Services', icon: <Code2 className="w-4 h-4" />, count: services.length },
     { id: 'portfolio', label: 'Case Studies', icon: <Layers className="w-4 h-4" />, count: portfolio.length },
     { id: 'users', label: 'Users & Access', icon: <UserCheck className="w-4 h-4" />, count: null },
-    { id: 'backup', label: 'Backup & Recovery', icon: <Database className="w-4 h-4" />, count: null },
+    { id: 'backup', label: 'Database & Backups', icon: <Database className="w-4 h-4" />, count: null },
     { id: 'redirects', label: 'Redirects', icon: <TrendingUp className="w-4 h-4" />, count: redirects.length },
     { id: 'settings', label: 'Site Settings', icon: <Sliders className="w-4 h-4" />, count: null },
   ];

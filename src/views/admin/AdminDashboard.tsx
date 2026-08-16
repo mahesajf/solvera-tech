@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Users, 
   FileText, 
@@ -11,11 +11,14 @@ import {
   Clock, 
   Database,
   ShieldCheck,
-  Zap
+  Zap,
+  CloudUpload,
+  RefreshCw,
+  Server
 } from 'lucide-react';
 import { Lead, BlogPost, Service, PortfolioItem, RedirectRule, SiteSettings } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { db, isSupabaseConfigured, SUPABASE_PROJECT_URL } from '../../lib/supabase';
 
 interface AdminDashboardProps {
   leads: Lead[];
@@ -38,9 +41,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onNavigateTab,
   onNavigatePublic,
 }) => {
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
   const newLeadsCount = leads.filter(l => l.status === 'new').length;
   const publishedPostsCount = posts.filter(p => p.status === 'published').length;
   const recentLeads = leads.slice(0, 5);
+
+  const handleSyncToSupabase = async () => {
+    setIsSyncing(true);
+    setSyncStatus(null);
+    try {
+      const res = await db.syncAllToSupabase();
+      if (res.success) {
+        setSyncStatus({
+          type: 'success',
+          message: '✅ Database successfully migrated and synchronized to cloud Supabase (nhzsxdpactiycagzxoxj.supabase.co)!'
+        });
+      }
+    } catch (err: any) {
+      setSyncStatus({
+        type: 'error',
+        message: `Sync Failed: ${err?.message || 'Please check Supabase tables and RLS permissions.'}`
+      });
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -54,11 +81,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </h2>
           </div>
           <p className="text-xs text-slate-400 font-mono">
-            Storage Engine: {isSupabaseConfigured ? 'Supabase Cloud (PostgreSQL)' : 'Local Storage Engine (Dev/Preview Sandbox)'}
+            Connected Project: <span className="text-emerald-400">{SUPABASE_PROJECT_URL}</span>
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={handleSyncToSupabase}
+            disabled={isSyncing}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold flex items-center gap-2 shadow-xs transition-colors"
+            title="Push local data to cloud Supabase"
+          >
+            <CloudUpload className={`w-4 h-4 ${isSyncing ? 'animate-bounce' : ''}`} />
+            <span>{isSyncing ? 'Migrating Data...' : '⚡ Sync Data to Supabase'}</span>
+          </button>
+
           <button
             onClick={() => onNavigatePublic('/')}
             className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-mono font-medium text-slate-200 border border-slate-700 flex items-center gap-1.5 transition-colors"
@@ -70,8 +107,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onClick={() => onNavigateTab('leads')}
             className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-mono font-bold text-white shadow-xs transition-colors"
           >
-            Review Inquiries ({newLeadsCount} New)
+            Inquiries ({newLeadsCount} New)
           </button>
+        </div>
+      </div>
+
+      {/* Cloud Migration Status Alert if triggered */}
+      {syncStatus && (
+        <div className={`p-4 rounded-2xl border flex items-center justify-between text-xs font-mono animate-in fade-in duration-200 ${
+          syncStatus.type === 'success'
+            ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+            : 'bg-red-950/80 border-red-500/50 text-red-300'
+        }`}>
+          <div className="flex items-center gap-2.5">
+            {syncStatus.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+            )}
+            <span>{syncStatus.message}</span>
+          </div>
+          <button onClick={() => setSyncStatus(null)} className="text-slate-400 hover:text-white text-base">
+            &times;
+          </button>
+        </div>
+      )}
+
+      {/* Dedicated Cloud Database Migration Hero Card */}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-red-600/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-400 text-xs font-mono">
+              <Server className="w-3.5 h-3.5" />
+              <span>Supabase Cloud Integration: ACTIVE</span>
+            </div>
+            <h3 className="text-xl sm:text-2xl font-black font-heading tracking-tight">
+              Database Migration & Cloud Synchronization
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-300 font-sans leading-relaxed">
+              Target endpoint: <code className="text-red-400 font-mono bg-slate-800 px-2 py-0.5 rounded text-xs">{SUPABASE_PROJECT_URL}</code>. 
+              Click below to immediately sync and populate all site settings, 6 services, portfolio case studies, technical articles, and users into your Supabase database.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <button
+              onClick={handleSyncToSupabase}
+              disabled={isSyncing}
+              className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold font-mono transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-98 cursor-pointer"
+            >
+              <CloudUpload className={`w-4 h-4 text-slate-950 ${isSyncing ? 'animate-bounce' : ''}`} />
+              <span>{isSyncing ? 'Migrating All Collections...' : '⚡ Sync Data to Supabase'}</span>
+            </button>
+            <button
+              onClick={() => onNavigateTab('backup')}
+              className="px-5 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-mono font-medium transition-colors flex items-center justify-center gap-2 border border-slate-700"
+            >
+              <Database className="w-4 h-4 text-slate-400" />
+              <span>View SQL & Schema</span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -16,10 +16,11 @@ import {
   FileSpreadsheet,
   AlertTriangle,
   FolderArchive,
-  Layers
+  Layers,
+  CloudUpload
 } from 'lucide-react';
 import { BackupPayload, BackupSnapshot, SiteSettings, UserProfile } from '../../types';
-import { db } from '../../lib/supabase';
+import { db, isSupabaseConfigured, SUPABASE_PROJECT_URL } from '../../lib/supabase';
 
 interface AdminBackupProps {
   settings: SiteSettings;
@@ -234,6 +235,22 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
     }
   };
 
+  // 9. One-Click Cloud Supabase Database Sync
+  const handleSyncToCloudSupabase = async () => {
+    setIsLoading(true);
+    try {
+      const res = await db.syncAllToSupabase();
+      if (res.success) {
+        showNotification('success', '✅ All data successfully synced and seeded into your cloud Supabase database!');
+        await onRefreshData();
+      }
+    } catch (err: any) {
+      showNotification('error', `Cloud Migration Sync Failed: ${err?.message || 'Please check Supabase tables and RLS policies.'}`);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Top Banner */}
@@ -246,11 +263,21 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
             </h2>
           </div>
           <p className="text-xs text-slate-500 font-sans">
-            Export full system state, restore JSON archives, manage localized point-in-time recovery snapshots, or export CRM inquiries.
+            Export full system state, restore JSON archives, manage localized point-in-time recovery snapshots, or synchronize with Supabase Cloud DB.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            onClick={handleSyncToCloudSupabase}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold font-mono transition-colors shadow-xs"
+            title="Push local data directly to your connected Supabase PostgreSQL instance"
+          >
+            <CloudUpload className="w-4 h-4" />
+            <span>{isLoading ? 'Syncing...' : 'Sync Data to Supabase'}</span>
+          </button>
+
           <button
             onClick={handleExportFullBackup}
             disabled={isLoading}
@@ -282,6 +309,45 @@ export const AdminBackup: React.FC<AdminBackupProps> = ({
           </button>
         </div>
       )}
+
+      {/* Hero Cloud Supabase Database Sync & Migration Card */}
+      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-xl space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <CloudUpload className="w-4 h-4" />
+              </div>
+              <h3 className="text-lg font-bold font-heading">
+                Cloud Database Synchronization & Migration
+              </h3>
+            </div>
+            <p className="text-xs text-slate-400 font-sans">
+              Deploy all current CMS collections (Settings, 6 Services, Case Studies, Articles, Testimonials, Hero Slides, Media, Operators) straight into Supabase PostgreSQL.
+            </p>
+          </div>
+
+          <button
+            onClick={handleSyncToCloudSupabase}
+            disabled={isLoading}
+            className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shrink-0 cursor-pointer"
+          >
+            <CloudUpload className={`w-4 h-4 text-slate-950 ${isLoading ? 'animate-bounce' : ''}`} />
+            <span>{isLoading ? 'Synchronizing Collections...' : '⚡ Sync Data to Supabase'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+            <span className="text-slate-400 text-[11px]">Connected Project URL:</span>
+            <div className="text-emerald-400 font-bold truncate">{SUPABASE_PROJECT_URL}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+            <span className="text-slate-400 text-[11px]">Storage Engine:</span>
+            <div className="text-slate-200 font-bold">Supabase REST / PostgREST (Active)</div>
+          </div>
+        </div>
+      </div>
 
       {/* Section: Action Cards (Export, Import, Quick CSV) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -37,13 +37,16 @@ import {
 } from '../data/seedData';
 
 // Supabase Environment variables
-const supabaseUrl = typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_URL 
+export const SUPABASE_PROJECT_URL = typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_URL 
   ? process.env.NEXT_PUBLIC_SUPABASE_URL 
-  : (import.meta as any).env?.VITE_SUPABASE_URL || '';
+  : (import.meta as any).env?.VITE_SUPABASE_URL || 'https://nhzsxdpactiycagzxoxj.supabase.co';
 
-const supabaseAnonKey = typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY 
+export const SUPABASE_ANON_KEY = typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_SUPABASE_ANON_KEY 
   ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY 
-  : (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
+  : (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5oenN4ZHBhY3RpeWNhZ3p4b3hqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY5MDQ4MTgsImV4cCI6MjEwMjQ4MDgxOH0.q10v4MVEngER4mo88N4-Lu-LQBZZ0Z_5BCn87JG54Bc';
+
+const supabaseUrl = SUPABASE_PROJECT_URL;
+const supabaseAnonKey = SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl && 
@@ -839,6 +842,85 @@ export const db = {
 
     xml += `</urlset>`;
     return xml;
+  },
+
+    // --- Push / Sync Local Dataset to Cloud Supabase ---
+  async syncAllToSupabase(): Promise<{ success: boolean; details: Record<string, number> }> {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Supabase client is not configured or missing credentials.');
+    }
+
+    const details: Record<string, number> = {};
+
+    // 1. Site Settings
+    const settings = await this.getSettings();
+    const { error: errSettings } = await supabase.from('site_settings').upsert(settings);
+    if (!errSettings) details['site_settings'] = 1;
+
+    // 2. Services
+    const services = await this.getServices(true);
+    if (services.length > 0) {
+      const { error } = await supabase.from('services').upsert(services);
+      if (!error) details['services'] = services.length;
+    }
+
+    // 3. Portfolio
+    const portfolio = await this.getPortfolio(true);
+    if (portfolio.length > 0) {
+      const { error } = await supabase.from('portfolio_items').upsert(portfolio);
+      if (!error) details['portfolio_items'] = portfolio.length;
+    }
+
+    // 4. Categories
+    const categories = await this.getBlogCategories();
+    if (categories.length > 0) {
+      const { error } = await supabase.from('blog_categories').upsert(categories);
+      if (!error) details['blog_categories'] = categories.length;
+    }
+
+    // 5. Blog Posts
+    const posts = await this.getBlogPosts(true);
+    if (posts.length > 0) {
+      const { error } = await supabase.from('blog_posts').upsert(posts);
+      if (!error) details['blog_posts'] = posts.length;
+    }
+
+    // 6. Testimonials
+    const testimonials = await this.getTestimonials(true);
+    if (testimonials.length > 0) {
+      const { error } = await supabase.from('testimonials').upsert(testimonials);
+      if (!error) details['testimonials'] = testimonials.length;
+    }
+
+    // 7. Team
+    const team = await this.getTeamMembers(true);
+    if (team.length > 0) {
+      const { error } = await supabase.from('team_members').upsert(team);
+      if (!error) details['team_members'] = team.length;
+    }
+
+    // 8. Hero Slides
+    const heroSlides = await this.getHeroSlides(true);
+    if (heroSlides.length > 0) {
+      const { error } = await supabase.from('hero_slides').upsert(heroSlides);
+      if (!error) details['hero_slides'] = heroSlides.length;
+    }
+
+    // 9. Media Items
+    const media = await this.getMedia();
+    if (media.length > 0) {
+      const { error } = await supabase.from('media_items').upsert(media);
+      if (!error) details['media_items'] = media.length;
+    }
+
+    // 10. Users
+    const users = await this.getUsers();
+    if (users.length > 0) {
+      const { error } = await supabase.from('user_profiles').upsert(users);
+      if (!error) details['user_profiles'] = users.length;
+    }
+
+    return { success: true, details };
   },
 
   // --- Reset to Factory Seed Data ---

@@ -156,6 +156,11 @@ export const Footer: React.FC<FooterProps> = ({
                   Compliance & Security
                 </button>
               </li>
+              <li>
+                <button onClick={() => onNavigate('/admin')} className="hover:text-white transition-colors text-slate-500 hover:text-slate-300">
+                  Control Center
+                </button>
+              </li>
             </ul>
           </div>
 

@@ -36,13 +36,31 @@ import { NotFoundView } from './views/NotFoundView';
 // Admin View Layout
 import { AdminLayout } from './views/admin/AdminLayout';
 
-export default function App() {
-  const [currentPath, setCurrentPath] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return window.location.pathname || '/';
+function resolveCurrentPath(): string {
+  if (typeof window === 'undefined') return '/';
+  
+  // 1. Check Query Parameter: ?page=admin, ?path=/admin, ?p=admin, ?view=admin
+  const urlParams = new URLSearchParams(window.location.search);
+  const queryPath = urlParams.get('path') || urlParams.get('page') || urlParams.get('p') || urlParams.get('view');
+  if (queryPath) {
+    return queryPath.startsWith('/') ? queryPath : `/${queryPath}`;
+  }
+
+  // 2. Check Hash Route: /#/admin or /#admin
+  const hash = window.location.hash;
+  if (hash) {
+    const cleanHash = hash.replace(/^#\/?/, '/');
+    if (cleanHash && cleanHash !== '/') {
+      return cleanHash;
     }
-    return '/';
-  });
+  }
+
+  // 3. Standard Pathname
+  return window.location.pathname || '/';
+}
+
+export default function App() {
+  const [currentPath, setCurrentPath] = useState<string>(resolveCurrentPath);
 
   const [settings, setSettings] = useState<SiteSettings>(initialSiteSettings);
   const [services, setServices] = useState<Service[]>([]);
@@ -106,13 +124,17 @@ export default function App() {
     loadData();
   }, [loadData]);
 
-  // Handle browser popstate navigation (Back / Forward)
+  // Handle browser popstate & hash navigation (Back / Forward / Direct Link)
   useEffect(() => {
-    const handlePopState = () => {
-      setCurrentPath(window.location.pathname || '/');
+    const handleUrlChange = () => {
+      setCurrentPath(resolveCurrentPath());
     };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('popstate', handleUrlChange);
+    window.addEventListener('hashchange', handleUrlChange);
+    return () => {
+      window.removeEventListener('popstate', handleUrlChange);
+      window.removeEventListener('hashchange', handleUrlChange);
+    };
   }, []);
 
   // Central Router Navigation Function

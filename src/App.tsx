@@ -18,6 +18,7 @@ import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
 import { FloatingEmailButton } from './components/common/FloatingEmailButton';
 import { QuickAuditModal } from './components/common/QuickAuditModal';
+import { Analytics } from '@vercel/analytics/react';
 
 // Public Views
 import { HomeView } from './views/HomeView';
@@ -406,6 +407,9 @@ export default function App() {
         services={publishedServices}
         onNavigate={navigate}
       />
+
+      {/* Vercel Web Analytics */}
+      <Analytics />
     </div>
   );
 }

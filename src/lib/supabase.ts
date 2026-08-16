@@ -914,15 +914,14 @@ export const db = {
         throw new Error('This account has been deactivated. Please contact your system administrator.');
       }
 
-      // If user has a specific password configured, verify match (or allow master pass)
-      if (matchedUser.password && cleanPass) {
-        const isMatch = matchedUser.password === cleanPass || 
-                        cleanPass === 'admin@solvera2026' || 
-                        cleanPass === 'solvera2026' ||
-                        cleanPass === '••••••••••••';
-        if (!isMatch) {
+      // Verify the password strictly matches the user's configured password
+      if (matchedUser.password) {
+        if (cleanPass !== matchedUser.password) {
           throw new Error('Incorrect password. Please verify credentials.');
         }
+      } else {
+        // If user record has no password set, reject
+        throw new Error('Account security credentials not configured. Please contact administrator.');
       }
 
       const updatedUser: UserProfile = {

@@ -16,7 +16,6 @@ import {
   X,
   UserCheck,
   Database,
-  KeyRound,
   Shield,
   Sparkles,
   Globe2,
@@ -80,9 +79,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Login form state
-  const [loginEmail, setLoginEmail] = useState('admin@solvera-tech.com');
-  const [loginPassword, setLoginPassword] = useState('admin@solvera2026');
+  // Login form state (clean & secure - no sample presets)
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -198,51 +197,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <span>{isLoggingIn ? 'Authenticating Credentials...' : 'Sign In to Control Center'}</span>
             </button>
           </form>
-
-          {/* Preset Credentials Box */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-700">
-              <span className="flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-red-600" />
-                CMS Operator Credentials
-              </span>
-              <span className="text-slate-400 font-normal">Click to auto-fill</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginEmail('admin@solvera-tech.com');
-                  setLoginPassword('admin@solvera2026');
-                }}
-                className="p-2.5 rounded-xl border border-slate-200 bg-white hover:border-red-600 hover:bg-red-50/50 text-left transition-all group"
-              >
-                <div className="text-[10px] font-mono font-bold text-red-600 uppercase tracking-wider flex items-center justify-between">
-                  <span>Super Admin</span>
-                  <span className="group-hover:translate-x-0.5 transition-transform text-red-600">→</span>
-                </div>
-                <div className="text-[11px] font-mono text-slate-800 font-semibold truncate">admin@solvera-tech.com</div>
-                <div className="text-[10px] font-mono text-slate-500">Pass: admin@solvera2026</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginEmail('editor@solvera-tech.com');
-                  setLoginPassword('editor@solvera2026');
-                }}
-                className="p-2.5 rounded-xl border border-slate-200 bg-white hover:border-blue-600 hover:bg-blue-50/50 text-left transition-all group"
-              >
-                <div className="text-[10px] font-mono font-bold text-blue-600 uppercase tracking-wider flex items-center justify-between">
-                  <span>Content Editor</span>
-                  <span className="group-hover:translate-x-0.5 transition-transform text-blue-600">→</span>
-                </div>
-                <div className="text-[11px] font-mono text-slate-800 font-semibold truncate">editor@solvera-tech.com</div>
-                <div className="text-[10px] font-mono text-slate-500">Pass: editor@solvera2026</div>
-              </button>
-            </div>
-          </div>
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-mono text-slate-400">
             <span>Domain: solvera-tech.com</span>

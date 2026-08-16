@@ -106,7 +106,16 @@ export const AdminUsers: React.FC<AdminUsersProps> = ({ currentUser }) => {
     }
 
     try {
-      await db.saveUser(formData as UserProfile);
+      // If editing and password was not entered, keep the existing password
+      let payload = { ...formData };
+      if (isEditing && !payload.password) {
+        const existingUser = users.find(u => u.id === payload.id);
+        if (existingUser && existingUser.password) {
+          payload.password = existingUser.password;
+        }
+      }
+
+      await db.saveUser(payload as UserProfile);
       await loadUsers();
       setIsModalOpen(false);
       showNotification('success', isEditing ? 'User updated successfully.' : 'New user created successfully.');

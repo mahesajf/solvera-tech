@@ -166,9 +166,14 @@ export const db = {
 
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.from('services').upsert(service);
+        const { error } = await supabase.from('services').upsert(service);
+        if (error) {
+          console.error('Supabase saveService error:', error);
+          throw new Error(`Supabase Error (${error.code || 'DB'}): ${error.message}`);
+        }
       } catch (err) {
         console.warn('Supabase saveService error:', err);
+        throw err;
       }
     }
     setLocalItem(STORAGE_KEYS.SERVICES, updatedList);
@@ -222,9 +227,14 @@ export const db = {
 
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.from('portfolio_items').upsert(item);
+        const { error } = await supabase.from('portfolio_items').upsert(item);
+        if (error) {
+          console.error('Supabase savePortfolioItem error:', error);
+          throw new Error(`Supabase Error (${error.code || 'DB'}): ${error.message}`);
+        }
       } catch (err) {
         console.warn('Supabase savePortfolioItem error:', err);
+        throw err;
       }
     }
     setLocalItem(STORAGE_KEYS.PORTFOLIO, updatedList);
@@ -278,9 +288,46 @@ export const db = {
 
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.from('blog_posts').upsert(post);
-      } catch (err) {
-        console.warn('Supabase saveBlogPost error:', err);
+        // Ensure the category exists in Supabase first to satisfy foreign key constraints
+        if (post.category_id) {
+          const categoryName = post.category_name || 'Software Engineering';
+          await supabase.from('blog_categories').upsert({
+            id: post.category_id,
+            slug: post.category_id.replace('cat-', ''),
+            name: categoryName,
+            description: `Articles in ${categoryName}`
+          });
+        }
+
+        const { error } = await supabase.from('blog_posts').upsert({
+          id: post.id,
+          slug: post.slug,
+          title: post.title,
+          cover_image_url: post.cover_image_url,
+          excerpt: post.excerpt,
+          content: post.content,
+          author_id: post.author_id || 'team-1',
+          author_name: post.author_name || 'Solvera Engineering',
+          author_role: post.author_role || 'Staff Engineer',
+          author_avatar: post.author_avatar || 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
+          category_id: post.category_id,
+          category_name: post.category_name,
+          tags: post.tags || [],
+          read_time: post.read_time || '5 min read',
+          status: post.status || 'published',
+          published_at: post.published_at || new Date().toISOString(),
+          featured: !!post.featured,
+          seo: post.seo || {},
+          created_at: post.created_at || new Date().toISOString()
+        });
+
+        if (error) {
+          console.error('Supabase saveBlogPost error:', error);
+          throw new Error(`Supabase Error (${error.code || 'DB'}): ${error.message}`);
+        }
+      } catch (err: any) {
+        console.error('Supabase saveBlogPost catch:', err);
+        throw err;
       }
     }
     setLocalItem(STORAGE_KEYS.BLOG_POSTS, updatedList);
@@ -292,9 +339,14 @@ export const db = {
     const updatedList = all.filter(p => p.id !== id);
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.from('blog_posts').delete().eq('id', id);
+        const { error } = await supabase.from('blog_posts').delete().eq('id', id);
+        if (error) {
+          console.error('Supabase deleteBlogPost error:', error);
+          throw new Error(error.message);
+        }
       } catch (err) {
         console.warn('Supabase deleteBlogPost error:', err);
+        throw err;
       }
     }
     setLocalItem(STORAGE_KEYS.BLOG_POSTS, updatedList);

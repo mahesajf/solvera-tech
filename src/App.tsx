@@ -20,6 +20,7 @@ import { FloatingEmailButton } from './components/common/FloatingEmailButton';
 import { QuickAuditModal } from './components/common/QuickAuditModal';
 
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { Analytics } from '@vercel/analytics/react';
 
 // Public Views
 import { HomeView } from './views/HomeView';
@@ -169,6 +170,105 @@ export default function App() {
       navigate(matchedRule.destination_path, true);
     }
   }, [currentPath, redirects, navigate]);
+
+  // Helper function to dynamically update meta tags for each page view (SEO Performance)
+  const updateMetaTags = useCallback((title: string, description: string, urlPath: string) => {
+    const siteName = settings.site_name || 'Solvera Tech';
+    const finalTitle = title ? `${title} | ${siteName}` : siteName;
+    document.title = finalTitle;
+    
+    // Helper to safely set meta tags
+    const setMeta = (name: string, content: string, isProperty = false) => {
+      if (!content) return;
+      const attr = isProperty ? 'property' : 'name';
+      let element = document.querySelector(`meta[${attr}="${name}"]`);
+      if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute(attr, name);
+        document.head.appendChild(element);
+      }
+      element.setAttribute('content', content);
+    };
+
+    // Update standard meta descriptions and open graph tags
+    setMeta('description', description);
+    setMeta('og:title', finalTitle, true);
+    setMeta('og:description', description, true);
+    setMeta('og:type', 'website', true);
+    setMeta('og:site_name', siteName, true);
+    setMeta('twitter:title', finalTitle);
+    setMeta('twitter:description', description);
+    
+    // Manage Canonical URL to prevent duplicate content penalty
+    const baseUrl = settings.seo_defaults?.site_url?.replace(/\/$/, '') || window.location.origin;
+    const finalCanonical = `${baseUrl}${urlPath.startsWith('/') ? urlPath : `/${urlPath}`}`;
+    setMeta('og:url', finalCanonical, true);
+    
+    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', finalCanonical);
+  }, [settings]);
+
+  // Trigger SEO meta tags update whenever route or data changes
+  useEffect(() => {
+    if (isLoading) return;
+
+    let pageTitle = settings.seo_defaults?.meta_title || 'IT Consulting & Cloud Architecture';
+    let pageDesc = settings.seo_defaults?.meta_description || settings.tagline;
+
+    if (currentPath === '/') {
+      pageTitle = 'Enterprise Cloud Architecture';
+    } else if (currentPath === '/services') {
+      pageTitle = 'Our Services';
+    } else if (currentPath.startsWith('/services/')) {
+      const slug = currentPath.split('/')[2];
+      const srv = services.find(s => s.slug === slug);
+      if (srv) {
+        pageTitle = srv.seo?.meta_title || srv.title;
+        pageDesc = srv.seo?.meta_description || srv.summary;
+      }
+    } else if (currentPath === '/portfolio') {
+      pageTitle = 'Client Portfolio';
+    } else if (currentPath.startsWith('/portfolio/')) {
+      const slug = currentPath.split('/')[2];
+      const port = portfolio.find(p => p.slug === slug);
+      if (port) {
+        pageTitle = port.seo?.meta_title || port.title;
+        pageDesc = port.seo?.meta_description || port.summary;
+      }
+    } else if (currentPath === '/blog') {
+      pageTitle = 'Technical Insights';
+    } else if (currentPath.startsWith('/blog/')) {
+      const slug = currentPath.split('/')[2];
+      const post = blogPosts.find(p => p.slug === slug);
+      if (post) {
+        pageTitle = post.seo?.meta_title || post.title;
+        pageDesc = post.seo?.meta_description || post.excerpt;
+      }
+    } else if (currentPath === '/about') {
+      pageTitle = 'About Us';
+    } else if (currentPath === '/contact' || currentPath === '/pricing') {
+      pageTitle = 'Contact Us';
+    } else if (currentPath === '/testimonials') {
+      pageTitle = 'Client Testimonials';
+    } else if (currentPath === '/faq') {
+      pageTitle = 'Frequently Asked Questions';
+    } else if (currentPath === '/privacy') {
+      pageTitle = 'Privacy Policy';
+    } else if (currentPath === '/terms') {
+      pageTitle = 'Terms of Service';
+    } else if (currentPath.startsWith('/admin')) {
+      pageTitle = 'Administrative Console';
+    } else {
+      pageTitle = 'Page Not Found';
+    }
+
+    updateMetaTags(pageTitle, pageDesc, currentPath);
+  }, [currentPath, settings, services, portfolio, blogPosts, isLoading, updateMetaTags]);
 
   // Loading state skeleton
   if (isLoading) {
@@ -410,6 +510,9 @@ export default function App() {
         services={publishedServices}
         onNavigate={navigate}
       />
+      
+      {/* Vercel Analytics for production logging */}
+      <Analytics />
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { QuickAuditModal } from './components/common/QuickAuditModal';
 
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 // Public Views
 import { HomeView } from './views/HomeView';
@@ -513,6 +514,8 @@ export default function App() {
       
       {/* Vercel Analytics for production logging */}
       <Analytics />
+      {/* Vercel Speed Insights for core web vitals */}
+      <SpeedInsights />
     </div>
   );
 }
